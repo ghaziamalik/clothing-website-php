@@ -1,0 +1,29 @@
+<?php
+require_once __DIR__ . '/_env.php';
+require_once __DIR__ . '/_http.php';
+
+function db(): PDO {
+    static $pdo = null;
+    if ($pdo instanceof PDO) return $pdo;
+
+    $host = env('DB_HOST', '127.0.0.1');
+    $port = env('DB_PORT', '3306');
+    $name = env('DB_NAME', 'fashionhub');
+    $user = env('DB_USER', 'root');
+    $pass = env('DB_PASS', '');
+
+    $dsn = "mysql:host={$host};port={$port};dbname={$name};charset=utf8mb4";
+    try {
+        $pdo = new PDO($dsn, $user, $pass, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+    } catch (PDOException $e) {
+        $safe = "Database connection failed ({$host}:{$port}/{$name}). " .
+            "Check XAMPP MySQL is running and php-app/config/.env. " .
+            "PDO says: " . $e->getMessage();
+        error_response($safe, 500);
+    }
+    return $pdo;
+}
+

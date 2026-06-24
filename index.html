@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FashionHub - Admin</title>
+    <link rel="stylesheet" href="assets/app.css" />
+  </head>
+  <body>
+    <div id="navbar"></div>
+
+    <main class="container">
+      <h2 class="center" style="color:var(--gold1); margin-top:0">Admin Panel</h2>
+
+      <div class="panel" style="margin-bottom:2rem">
+        <h3 style="margin:0 0 1rem; font-size:1.1rem; color:var(--muted)">Add new product</h3>
+        <form id="createForm">
+          <div class="row">
+            <div style="flex:1; min-width:240px">
+              <input class="input" name="name" placeholder="Product Name" required />
+            </div>
+            <div style="flex:1; min-width:240px">
+              <input class="input" type="number" step="0.01" name="price" placeholder="Price" required />
+            </div>
+          </div>
+          <div style="margin-top:1rem">
+            <select class="input" name="category">
+              <option value="men">Men</option>
+              <option value="women">Women</option>
+              <option value="kids">Kids</option>
+            </select>
+          </div>
+          <div style="margin-top:1rem">
+            <input class="input" name="image" placeholder="Image URL (optional)" />
+          </div>
+          <div style="margin-top:1rem">
+            <button class="btn" id="createBtn" type="submit">Create Product</button>
+          </div>
+        </form>
+      </div>
+
+      <h3 class="muted" style="margin:0 0 0.75rem; font-size:1rem; font-weight:600">Existing products</h3>
+      <div id="status" class="center muted"></div>
+      <div id="list" class="panel"></div>
+    </main>
+
+    <script type="module">
+      import { renderNavbar, getUser, moneyRs } from './assets/ui.js';
+      import { productsAPI } from './assets/api.js';
+
+      renderNavbar('admin.html');
+
+      const user = getUser();
+      if (user?.role !== 'admin') {
+        alert('Admin access only');
+        window.location.href = './';
+      }
+
+      const status = document.getElementById('status');
+      const list = document.getElementById('list');
+      const form = document.getElementById('createForm');
+      const createBtn = document.getElementById('createBtn');
+
+      const escHtml = (v) =>
+        String(v ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+
+      const escAttr = (v) =>
+        String(v ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/"/g, '&quot;')
+          .replace(/</g, '&lt;');
+
+      const categoryOptions = (selected) => {
+        const opts = [
+          ['men', 'Men'],
+          ['women', 'Women'],
+          ['kids', 'Kids'],
+        ];
+        return opts
+          .map(([val, label]) => `<option value="${val}"${selected === val ? ' selected' : ''}>${label}</option>`)
+          .join('');
+      };
+
+      const bindProductRows = () => {
+        list.querySelectorAll('[data-edit]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const wrap = btn.closest('.admin-product');
+            const editForm = wrap?.querySelector('.admin-edit-form');
+            if (!editForm) return;
+            list.querySelectorAll('.admin-edit-form').forEach((f) => {
+              if (f !== editForm) f.hidden = true;
+            });
+            editForm.hidden = !editForm.hidden;
+          });
+        });
+
+        list.querySelectorAll('.admin-edit-form').forEach((editForm) => {
+          editForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const id = editForm.getAttribute('data-id');
+            const fd = new FormData(editForm);
+            const imgRaw = (fd.get('image') || '').trim();
+            const payload = {
+              name: (fd.get('name') || '').trim(),
+              price: parseFloat(fd.get('price')),
+              category: fd.get('category'),
+              ...(imgRaw ? { image: imgRaw } : {}),
+            };
+            if (!payload.name || Number.isNaN(payload.price)) {
+              alert('Please fill name and price.');
+              return;
+            }
+            try {
+              await productsAPI.update(id, payload);
+              alert('✅ Product updated!');
+              editForm.hidden = true;
+              await load();
+            } catch (err) {
+              alert('❌ Update error: ' + err.message);
+            }
+          });
+        });
+
+        list.querySelectorAll('[data-cancel-edit]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const formEl = btn.closest('.admin-edit-form');
+            if (formEl) formEl.hidden = true;
+          });
+        });
+
+        list.querySelectorAll('[data-del]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-del');
+            if (!confirm('Delete this product?')) return;
+            try {
+              await productsAPI.delete(id);
+              alert('✅ Product deleted!');
+              await load();
+            } catch (e) {
+              alert('❌ Delete error: ' + e.message);
+            }
+          });
+        });
+      };
+
+      const load = async () => {
+        status.textContent = 'Loading products...';
+        const data = await productsAPI.getAll();
+        const products = Array.isArray(data) ? data : [];
+        status.textContent = '';
+
+        if (products.length === 0) {
+          list.innerHTML = '<div class="center muted">No products yet</div>';
+          return;
+        }
+
+        list.innerHTML = products
+          .map((p) => {
+            const id = escAttr(p.id);
+            const nameHtml = escHtml(p.name);
+            const nameAttr = escAttr(p.name);
+            const imgSrc = escAttr(p.image || '');
+            const cat = p.category || 'men';
+            const priceNum = Number(p.price);
+            return `
+              <div class="admin-product" data-product-id="${id}">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; padding:1rem 0; border-bottom:1px solid var(--border)">
+                  <div style="display:flex; align-items:center; gap:1rem; min-width:0">
+                    <img src="${imgSrc || 'https://via.placeholder.com/60'}" alt="" style="width:60px;height:60px;object-fit:cover;border-radius:12px;flex-shrink:0" />
+                    <div style="min-width:0">
+                      <div style="font-weight:800">${nameHtml}</div>
+                      <div class="muted">${moneyRs(priceNum)} · ${cat}</div>
+                    </div>
+                  </div>
+                  <div style="display:flex; gap:0.5rem; flex-wrap:wrap">
+                    <button type="button" class="btn secondary" style="width:auto; padding:0.65rem 1rem" data-edit>Edit</button>
+                    <button type="button" class="btn danger" style="width:auto; padding:0.65rem 1rem" data-del="${id}">Delete</button>
+                  </div>
+                </div>
+                <form class="admin-edit-form" data-id="${id}" hidden style="padding:1rem 0 1.25rem; border-bottom:1px solid var(--border)">
+                  <div class="row">
+                    <div style="flex:1; min-width:200px">
+                      <label class="muted" style="display:block; font-size:0.8rem; margin-bottom:0.35rem">Name</label>
+                      <input class="input" name="name" value="${nameAttr}" required />
+                    </div>
+                    <div style="flex:1; min-width:140px">
+                      <label class="muted" style="display:block; font-size:0.8rem; margin-bottom:0.35rem">Price</label>
+                      <input class="input" type="number" step="0.01" name="price" value="${priceNum}" required />
+                    </div>
+                  </div>
+                  <div style="margin-top:0.75rem">
+                    <label class="muted" style="display:block; font-size:0.8rem; margin-bottom:0.35rem">Category</label>
+                    <select class="input" name="category">${categoryOptions(cat)}</select>
+                  </div>
+                  <div style="margin-top:0.75rem">
+                    <label class="muted" style="display:block; font-size:0.8rem; margin-bottom:0.35rem">Image URL</label>
+                    <input class="input" name="image" placeholder="Leave empty to keep current image" value="${imgSrc}" />
+                  </div>
+                  <div style="margin-top:1rem; display:flex; gap:0.75rem; flex-wrap:wrap">
+                    <button class="btn" type="submit" style="width:auto; padding:0.75rem 1.25rem">Save changes</button>
+                    <button type="button" class="btn secondary" style="width:auto; padding:0.75rem 1.25rem" data-cancel-edit>Cancel</button>
+                  </div>
+                </form>
+              </div>
+            `;
+          })
+          .join('');
+
+        bindProductRows();
+      };
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        createBtn.disabled = true;
+        createBtn.textContent = 'Creating...';
+        try {
+          const data = Object.fromEntries(new FormData(form).entries());
+          await productsAPI.create({
+            name: data.name,
+            price: parseFloat(data.price),
+            category: data.category,
+            image:
+              (data.image || '').trim() ||
+              'https://via.placeholder.com/300x250/D4A017/FFFFFF?text=Product',
+          });
+          alert('✅ Product created!');
+          form.reset();
+          await load();
+        } catch (e2) {
+          alert('❌ Error: ' + e2.message);
+        } finally {
+          createBtn.disabled = false;
+          createBtn.textContent = 'Create Product';
+        }
+      });
+
+      load().catch((e) => alert(e.message));
+    </script>
+  </body>
+</html>

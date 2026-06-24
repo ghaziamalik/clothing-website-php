@@ -1,0 +1,44 @@
+const apiCall = async (url, options = {}) => {
+  const res = await fetch(url, {
+    method: options.method || 'GET',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+
+  if (!res.ok) {
+    // Keep compatibility with the original React client: it expects plain text errors.
+    throw new Error(await res.text());
+  }
+  return await res.json();
+};
+
+export const authAPI = {
+  // Relative paths so it works under XAMPP subfolders (e.g. /fashionhub/).
+  register: (data) => apiCall(`api/auth/register`, { method: 'POST', body: data }),
+  login: (data) => apiCall(`api/auth/login`, { method: 'POST', body: data }),
+  logout: () => apiCall(`api/auth/logout`, { method: 'POST', body: {} }),
+};
+
+export const productsAPI = {
+  getAll: (category) => apiCall(`api/products${category ? `?category=${encodeURIComponent(category)}` : ''}`),
+  getOne: (id) => apiCall(`api/products/${encodeURIComponent(id)}`),
+  create: (product) => apiCall(`api/products`, { method: 'POST', body: product }),
+  update: (id, product) => apiCall(`api/products/${id}`, { method: 'PUT', body: product }),
+  delete: (id) => apiCall(`api/products/${id}`, { method: 'DELETE' }),
+};
+
+export const cartAPI = {
+  get: (userId) => apiCall(`api/cart/${userId}`),
+  add: (userId, items) => apiCall(`api/cart`, { method: 'POST', body: { user_id: userId, items } }),
+  remove: (userId, productId) => apiCall(`api/cart/${userId}/${productId}`, { method: 'DELETE' }),
+  updateQuantity: (userId, productId, quantity) =>
+    apiCall(`api/cart/${userId}/${productId}`, { method: 'PUT', body: { quantity } }),
+  clear: (userId) => apiCall(`api/cart/${userId}`, { method: 'DELETE' }),
+};
+
+export const ordersAPI = {
+  /** Creates an order from the current cart, saves rows to `orders` / `order_items`, then clears the cart. */
+  place: (userId) => apiCall(`api/orders`, { method: 'POST', body: { user_id: userId } }),
+};
+

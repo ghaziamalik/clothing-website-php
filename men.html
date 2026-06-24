@@ -1,0 +1,67 @@
+import { authAPI } from './api.js';
+
+export function getUser() {
+  try {
+    return JSON.parse(localStorage.getItem('user') || 'null');
+  } catch {
+    return null;
+  }
+}
+
+export function setUser(user) {
+  localStorage.setItem('user', JSON.stringify(user));
+}
+
+export async function logout() {
+  try {
+    await authAPI.logout();
+  } catch {
+    // still clear client state if the server is unreachable
+  }
+  localStorage.removeItem('user');
+  window.location.href = './';
+}
+
+export function renderNavbar(activePath = '') {
+  const user = getUser();
+  const root = document.getElementById('navbar');
+  if (!root) return;
+
+  const link = (href, label) => {
+    const isActive = activePath === href || (href === '/' && activePath === '/index.html');
+    return `<a href="${href}" class="${isActive ? 'active' : ''}">${label}</a>`;
+  };
+
+  root.innerHTML = `
+    <nav class="navbar">
+      <div class="navbar__inner">
+        <a class="brand" href="./">FashionHub</a>
+        <div class="navlinks">
+          ${link('./', 'Home')}
+          ${link('men.html', 'Men')}
+          ${link('women.html', 'Women')}
+          ${link('kids.html', 'Kids')}
+          ${link('cart.html', 'Cart')}
+          ${
+            !user
+              ? `${link('login.html', 'Login')}${link('register.html', 'Register')}`
+              : `
+                <span style="color:white; padding:0 .5rem">👋 ${user.email}</span>
+                ${user.role === 'admin' ? link('admin.html', 'Admin') : ''}
+                <button class="outline" id="logoutBtn">Logout</button>
+              `
+          }
+        </div>
+      </div>
+    </nav>
+  `;
+
+  const btn = document.getElementById('logoutBtn');
+  if (btn) btn.addEventListener('click', logout);
+}
+
+export function moneyRs(value) {
+  const n = Number(value || 0);
+  return `Rs${n.toFixed(2)}`;
+}
+

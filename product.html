@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FashionHub - Cart</title>
+    <link rel="stylesheet" href="assets/app.css" />
+  </head>
+  <body>
+    <div id="navbar"></div>
+
+    <main class="container" style="max-width:900px">
+      <div class="center" style="margin-bottom:2rem">
+        <h1 style="margin:0; background:linear-gradient(135deg,var(--gold1), var(--gold2)); -webkit-background-clip:text; color:transparent">
+          Shopping Cart
+        </h1>
+        <p id="subtitle" class="muted" style="margin:.5rem 0 0"></p>
+      </div>
+
+      <div id="status" class="center muted"></div>
+      <div id="content"></div>
+    </main>
+
+    <script type="module">
+      import { renderNavbar, getUser, moneyRs } from './assets/ui.js';
+      import { cartAPI, ordersAPI } from './assets/api.js';
+
+      renderNavbar('cart.html');
+
+      const user = getUser();
+      const subtitle = document.getElementById('subtitle');
+      const status = document.getElementById('status');
+      const content = document.getElementById('content');
+
+      if (!user?.id) {
+        alert('Please login first!');
+        window.location.href = 'login.html';
+      }
+
+      const load = async () => {
+        status.textContent = 'Loading cart...';
+        const cart = await cartAPI.get(user.id);
+        const items = Array.isArray(cart.items) ? cart.items : [];
+        subtitle.textContent = `${items.length} items`;
+        status.textContent = '';
+
+        if (items.length === 0) {
+          content.innerHTML = `
+            <div class="center" style="padding:3rem 1rem">
+              <div style="font-size:4rem; margin-bottom:1rem">🛒</div>
+              <h2 class="muted" style="margin:.5rem 0 1.5rem">Your cart is empty</h2>
+              <a class="btn" style="display:inline-block; width:auto; text-decoration:none" href="./">Continue Shopping</a>
+            </div>
+          `;
+          return;
+        }
+
+        const total = items.reduce((sum, it) => sum + (Number(it.product?.price || 0) * Number(it.quantity || 0)), 0);
+
+        content.innerHTML = `
+          <div class="panel">
+            ${items
+              .map((it) => {
+                const line = Number(it.product?.price || 0) * Number(it.quantity || 0);
+                return `
+                  <div style="display:flex; align-items:center; gap:1rem; padding:1rem 0; border-bottom:1px solid #eee">
+                    <img src="${it.product?.image || 'https://via.placeholder.com/90'}" alt="${it.product?.name || ''}"
+                      style="width:90px;height:90px;object-fit:cover;border-radius:15px" />
+                    <div style="flex:1">
+                      <div style="font-weight:800; font-size:1.1rem">${it.product?.name || ''}</div>
+                      <div style="color:var(--gold1); font-weight:800">${moneyRs(it.product?.price)}</div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:.75rem; padding:.75rem; background:#f8f9fa; border-radius:12px">
+                      <button class="qty" data-delta="-1" data-pid="${it.product_id}" style="width:42px;height:42px;border:0;background:#fff;border-radius:50%;cursor:pointer">-</button>
+                      <span style="font-weight:800; min-width:32px; text-align:center">${it.quantity}</span>
+                      <button class="qty" data-delta="1" data-pid="${it.product_id}" style="width:42px;height:42px;border:0;background:#fff;border-radius:50%;cursor:pointer">+</button>
+                    </div>
+                    <div style="min-width:130px; text-align:right; font-weight:800; color:var(--gold1)">${moneyRs(line)}</div>
+                    <button class="btn danger" style="width:auto" data-remove="${it.product_id}">Remove</button>
+                  </div>
+                `;
+              })
+              .join('')}
+
+            <div style="margin-top:2rem; padding-top:1.5rem; border-top:4px solid var(--gold1); display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap">
+              <div style="font-size:2rem; font-weight:900">
+                Total: <span style="color:var(--gold1)">${moneyRs(total)}</span>
+              </div>
+              <button class="btn" id="confirmBtn" style="width:auto; padding:1rem 1.5rem">CONFIRM ORDER (${moneyRs(total)})</button>
+            </div>
+          </div>
+        `;
+
+        content.querySelectorAll('[data-remove]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const pid = btn.getAttribute('data-remove');
+            if (!confirm('Remove this item?')) return;
+            await cartAPI.remove(user.id, pid);
+            await load();
+          });
+        });
+
+        content.querySelectorAll('.qty').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const pid = btn.getAttribute('data-pid');
+            const delta = Number(btn.getAttribute('data-delta'));
+            const current = items.find((x) => String(x.product_id) === String(pid));
+            const next = Math.max(1, Number(current?.quantity || 1) + delta);
+            await cartAPI.updateQuantity(user.id, pid, next);
+            await load();
+          });
+        });
+
+        const confirmBtn = document.getElementById('confirmBtn');
+        confirmBtn.addEventListener('click', async () => {
+          try {
+            const placed = await ordersAPI.place(user.id);
+            alert(
+              `✅ ORDER CONFIRMED!\n\nOrder #${placed.order_id}\n👤 ${user.email}\n🛒 ${items.length} items\n💰 ${moneyRs(placed.total ?? total)}`
+            );
+            window.location.href = './';
+          } catch {
+            alert('Order failed!');
+          }
+        });
+      };
+
+      load().catch((e) => {
+        status.textContent = 'Failed to load cart.';
+        alert(e.message);
+      });
+    </script>
+  </body>
+</html>
+
